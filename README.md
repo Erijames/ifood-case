@@ -10,28 +10,28 @@ Pipeline de ingestão, transformação e análise dos dados de corridas de Yello
 NYC TLC Trip Data (Parquet)
              │
              ▼
-      01_landing_to_raw
+  01_landing_yellow_tripdata
              │
              ▼
 workspace.default.raw_yellow_tripdata_2023_XX
              │
              ▼
-      02_raw_to_silver
+  02_raw_to_silver_yellow_tripdata
              │
              ▼
 workspace.default.silver_yellow_taxi_trip_records
              │
              ▼
-      03_silver_to_gold
+  03_silver_to_gold_yellow_tripdata
              │
              ▼
 workspace.default.gold_yellow_taxi_trip_records
              │
              ▼
-       04_case_answers
+         case_answers
 ```
 
-A solução foi construída seguindo o conceito de camadas analíticas (Raw → Silver → Gold), promovendo rastreabilidade, qualidade dos dados e desacoplamento entre ingestão e consumo analítico.
+A solução foi construída seguindo o conceito de arquitetura em camadas (Raw → Silver → Gold), promovendo rastreabilidade, qualidade dos dados e desacoplamento entre ingestão e consumo analítico.
 
 ---
 
@@ -39,9 +39,9 @@ A solução foi construída seguindo o conceito de camadas analíticas (Raw → 
 
 * Databricks Community Edition
 * PySpark
+* SQL
 * Delta Lake
 * Unity Catalog
-* SQL
 
 ---
 
@@ -49,12 +49,15 @@ A solução foi construída seguindo o conceito de camadas analíticas (Raw → 
 
 ```text
 ifood-case/
-├── notebooks/
-│   ├── 01_landing_to_raw.ipynb
-│   ├── 02_raw_to_silver.ipynb
-│   ├── 03_silver_to_gold.ipynb
-│   └── 04_case_answers.ipynb
+├── src/
+│   ├── 01_landing_yellow_tripdata.ipynb
+│   ├── 02_raw_to_silver_yellow_tripdata.ipynb
+│   └── 03_silver_to_gold_yellow_tripdata.ipynb
 │
+├── analysis/
+│   └── case_answers.ipynb
+│
+├── requirements.txt
 └── README.md
 ```
 
@@ -71,16 +74,16 @@ ifood-case/
 
 ## Etapa 1 – Ingestão
 
-Execute o notebook:
+Execute:
 
 ```text
-01_landing_to_raw
+src/01_landing_yellow_tripdata.ipynb
 ```
 
 Responsabilidades:
 
 * Download automático dos arquivos Parquet da NYC TLC
-* Armazenamento dos arquivos no Volume do Unity Catalog
+* Armazenamento dos arquivos em Volume do Unity Catalog
 * Criação das tabelas Raw mensais
 
 Tabelas geradas:
@@ -97,10 +100,10 @@ workspace.default.raw_yellow_tripdata_2023_05
 
 ## Etapa 2 – Consolidação e Qualidade
 
-Execute o notebook:
+Execute:
 
 ```text
-02_raw_to_silver
+src/02_raw_to_silver_yellow_tripdata.ipynb
 ```
 
 Responsabilidades:
@@ -120,17 +123,18 @@ workspace.default.silver_yellow_taxi_trip_records
 
 ## Etapa 3 – Camada Analítica
 
-Execute o notebook:
+Execute:
 
 ```text
-03_silver_to_gold
+src/03_silver_to_gold_yellow_tripdata.ipynb
 ```
 
 Responsabilidades:
 
 * Criação de atributos analíticos
-* Otimização para consultas
+* Enriquecimento dos dados
 * Particionamento por mês
+* Otimização para consumo analítico
 
 Tabela gerada:
 
@@ -142,10 +146,10 @@ workspace.default.gold_yellow_taxi_trip_records
 
 ## Etapa 4 – Respostas do Case
 
-Execute o notebook:
+Execute:
 
 ```text
-04_case_answers
+analysis/case_answers.ipynb
 ```
 
 Responsabilidades:
@@ -159,11 +163,11 @@ Responsabilidades:
 
 Durante o processamento foram aplicadas as seguintes validações:
 
-* VendorID não nulo
-* passenger_count > 0
-* total_amount > 0
-* pickup_datetime dentro do período analisado
-* dropoff_datetime maior que pickup_datetime
+* `VendorID` não nulo
+* `passenger_count > 0`
+* `total_amount > 0`
+* `pickup_datetime` dentro do período analisado (Jan–Mai/2023)
+* `dropoff_datetime > pickup_datetime`
 
 Essas validações garantem que apenas registros válidos sejam promovidos para as camadas analíticas.
 
@@ -171,14 +175,14 @@ Essas validações garantem que apenas registros válidos sejam promovidos para 
 
 # Decisões Técnicas
 
-| Decisão             | Escolha                               | Justificativa                                                            |
-| ------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| Armazenamento       | Delta Lake                            | ACID Transactions, integração nativa com Databricks e evolução de schema |
-| Arquitetura         | Raw → Silver → Gold                   | Separação entre ingestão, qualidade e consumo                            |
-| Particionamento     | pickup_month                          | Redução de leitura em consultas temporais                                |
-| Consolidação        | unionByName(allowMissingColumns=True) | Tolerância a diferenças de schema entre meses                            |
-| Qualidade           | Filtros antes da Silver               | Mantém dados inconsistentes fora das camadas analíticas                  |
-| Coluna source_month | Rastreabilidade                       | Facilita auditoria e identificação da origem dos dados                   |
+| Decisão               | Escolha                                 | Justificativa                                                                      |
+| --------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
+| Armazenamento         | Delta Lake                              | ACID Transactions, integração nativa com Databricks e suporte à evolução de schema |
+| Arquitetura           | Raw → Silver → Gold                     | Separação clara entre ingestão, qualidade e consumo                                |
+| Particionamento       | `pickup_month`                          | Redução de leitura em consultas temporais                                          |
+| Consolidação          | `unionByName(allowMissingColumns=True)` | Tolerância a diferenças de schema entre arquivos mensais                           |
+| Qualidade             | Aplicação de filtros na Silver          | Mantém dados inconsistentes fora das camadas analíticas                            |
+| Coluna `source_month` | Rastreabilidade                         | Facilita auditoria e identificação da origem dos dados                             |
 
 ---
 
@@ -188,8 +192,8 @@ Essas validações garantem que apenas registros válidos sejam promovidos para 
 | --------------------- | ---------------------: |
 | Registros Processados |             15.335.892 |
 | Período Analisado     | Janeiro a Maio de 2023 |
-| Dias Cobertos         |                    151 |
 | Meses Processados     |                      5 |
+| Dias Cobertos         |                    151 |
 
 ---
 
@@ -221,20 +225,34 @@ Essas validações garantem que apenas registros válidos sejam promovidos para 
 
 ## Média de Passageiros por Hora – Maio/2023
 
-As maiores médias de passageiros por corrida ocorreram entre 1h e 3h da manhã.
+Principais observações:
 
-As menores médias ocorreram entre 5h e 6h da manhã.
-
-O maior volume de corridas foi observado entre 17h e 19h, indicando forte concentração de viagens no horário de pico.
+* As maiores médias de passageiros por corrida ocorreram entre 1h e 3h da manhã.
+* As menores médias ocorreram entre 5h e 6h da manhã.
+* O maior volume de corridas foi observado entre 17h e 19h, indicando forte concentração de viagens no horário de pico.
 
 ---
 
 # Principais Insights
 
-* Crescimento contínuo do valor médio das corridas ao longo do período analisado.
-* Maio apresentou simultaneamente o maior faturamento e o maior volume de corridas.
-* A média de passageiros permaneceu relativamente estável ao longo do dia.
+* Crescimento contínuo do valor médio das corridas ao longo do período analisado (USD 27,46 em janeiro para USD 29,45 em maio).
+* Maio apresentou simultaneamente o maior faturamento (~USD 97,7 milhões) e o maior volume de corridas (3,3 milhões).
+* A média de passageiros permaneceu relativamente estável ao longo do dia (entre 1,26 e 1,46 passageiros por corrida).
 * O volume de corridas apresenta forte comportamento temporal, com concentração no final da tarde.
+
+---
+
+# Evoluções Futuras
+
+Em um ambiente produtivo, a solução poderia ser expandida com:
+
+* Data Quality automatizado utilizando regras e expectativas de qualidade
+* Monitoramento e alertas para falhas de processamento
+* Orquestração de pipelines com execução incremental
+* Controle de acesso baseado em domínio de negócio
+* Catálogo de dados e linhagem completa dos ativos
+* CI/CD para versionamento e deploy automatizado
+* Observabilidade operacional e monitoramento de custos
 
 ---
 
