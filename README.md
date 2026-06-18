@@ -1,0 +1,245 @@
+# iFood - Case Técnico Data Architect
+
+Pipeline de ingestão, transformação e análise dos dados de corridas de Yellow Taxi da cidade de Nova York referentes ao período de Janeiro a Maio de 2023.
+
+---
+
+# Arquitetura da Solução
+
+```text
+NYC TLC Trip Data (Parquet)
+             │
+             ▼
+      01_landing_to_raw
+             │
+             ▼
+workspace.default.raw_yellow_tripdata_2023_XX
+             │
+             ▼
+      02_raw_to_silver
+             │
+             ▼
+workspace.default.silver_yellow_taxi_trip_records
+             │
+             ▼
+      03_silver_to_gold
+             │
+             ▼
+workspace.default.gold_yellow_taxi_trip_records
+             │
+             ▼
+       04_case_answers
+```
+
+A solução foi construída seguindo o conceito de camadas analíticas (Raw → Silver → Gold), promovendo rastreabilidade, qualidade dos dados e desacoplamento entre ingestão e consumo analítico.
+
+---
+
+# Tecnologias Utilizadas
+
+* Databricks Community Edition
+* PySpark
+* Delta Lake
+* Unity Catalog
+* SQL
+
+---
+
+# Estrutura do Repositório
+
+```text
+ifood-case/
+├── notebooks/
+│   ├── 01_landing_to_raw.ipynb
+│   ├── 02_raw_to_silver.ipynb
+│   ├── 03_silver_to_gold.ipynb
+│   └── 04_case_answers.ipynb
+│
+└── README.md
+```
+
+---
+
+# Como Executar
+
+## Pré-requisitos
+
+* Conta no Databricks Community Edition
+* Cluster ativo (Databricks Runtime 13.x ou superior)
+
+---
+
+## Etapa 1 – Ingestão
+
+Execute o notebook:
+
+```text
+01_landing_to_raw
+```
+
+Responsabilidades:
+
+* Download automático dos arquivos Parquet da NYC TLC
+* Armazenamento dos arquivos no Volume do Unity Catalog
+* Criação das tabelas Raw mensais
+
+Tabelas geradas:
+
+```text
+workspace.default.raw_yellow_tripdata_2023_01
+workspace.default.raw_yellow_tripdata_2023_02
+workspace.default.raw_yellow_tripdata_2023_03
+workspace.default.raw_yellow_tripdata_2023_04
+workspace.default.raw_yellow_tripdata_2023_05
+```
+
+---
+
+## Etapa 2 – Consolidação e Qualidade
+
+Execute o notebook:
+
+```text
+02_raw_to_silver
+```
+
+Responsabilidades:
+
+* Consolidação dos cinco meses de dados
+* Padronização dos tipos de dados
+* Aplicação das regras de qualidade
+* Criação da camada Silver
+
+Tabela gerada:
+
+```text
+workspace.default.silver_yellow_taxi_trip_records
+```
+
+---
+
+## Etapa 3 – Camada Analítica
+
+Execute o notebook:
+
+```text
+03_silver_to_gold
+```
+
+Responsabilidades:
+
+* Criação de atributos analíticos
+* Otimização para consultas
+* Particionamento por mês
+
+Tabela gerada:
+
+```text
+workspace.default.gold_yellow_taxi_trip_records
+```
+
+---
+
+## Etapa 4 – Respostas do Case
+
+Execute o notebook:
+
+```text
+04_case_answers
+```
+
+Responsabilidades:
+
+* Execução das consultas solicitadas
+* Geração dos indicadores analíticos
+
+---
+
+# Qualidade dos Dados
+
+Durante o processamento foram aplicadas as seguintes validações:
+
+* VendorID não nulo
+* passenger_count > 0
+* total_amount > 0
+* pickup_datetime dentro do período analisado
+* dropoff_datetime maior que pickup_datetime
+
+Essas validações garantem que apenas registros válidos sejam promovidos para as camadas analíticas.
+
+---
+
+# Decisões Técnicas
+
+| Decisão             | Escolha                               | Justificativa                                                            |
+| ------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| Armazenamento       | Delta Lake                            | ACID Transactions, integração nativa com Databricks e evolução de schema |
+| Arquitetura         | Raw → Silver → Gold                   | Separação entre ingestão, qualidade e consumo                            |
+| Particionamento     | pickup_month                          | Redução de leitura em consultas temporais                                |
+| Consolidação        | unionByName(allowMissingColumns=True) | Tolerância a diferenças de schema entre meses                            |
+| Qualidade           | Filtros antes da Silver               | Mantém dados inconsistentes fora das camadas analíticas                  |
+| Coluna source_month | Rastreabilidade                       | Facilita auditoria e identificação da origem dos dados                   |
+
+---
+
+# Volume Processado
+
+| Métrica               |                  Valor |
+| --------------------- | ---------------------: |
+| Registros Processados |             15.335.892 |
+| Período Analisado     | Janeiro a Maio de 2023 |
+| Dias Cobertos         |                    151 |
+| Meses Processados     |                      5 |
+
+---
+
+# Resultados
+
+## Média de Valor por Corrida
+
+| Mês | Média por Corrida (USD) | Total de Corridas |
+| --- | ----------------------: | ----------------: |
+| 1   |                   27.46 |         2.917.219 |
+| 2   |                   27.37 |         2.763.745 |
+| 3   |                   28.29 |         3.226.500 |
+| 4   |                   28.78 |         3.109.452 |
+| 5   |                   29.45 |         3.318.976 |
+
+---
+
+## Faturamento Total por Mês
+
+| Mês | Faturamento Total (USD) |
+| --- | ----------------------: |
+| 1   |           80.116.756,36 |
+| 2   |           75.643.267,23 |
+| 3   |           91.274.353,62 |
+| 4   |           89.503.303,58 |
+| 5   |           97.754.853,44 |
+
+---
+
+## Média de Passageiros por Hora – Maio/2023
+
+As maiores médias de passageiros por corrida ocorreram entre 1h e 3h da manhã.
+
+As menores médias ocorreram entre 5h e 6h da manhã.
+
+O maior volume de corridas foi observado entre 17h e 19h, indicando forte concentração de viagens no horário de pico.
+
+---
+
+# Principais Insights
+
+* Crescimento contínuo do valor médio das corridas ao longo do período analisado.
+* Maio apresentou simultaneamente o maior faturamento e o maior volume de corridas.
+* A média de passageiros permaneceu relativamente estável ao longo do dia.
+* O volume de corridas apresenta forte comportamento temporal, com concentração no final da tarde.
+
+---
+
+# Fonte dos Dados
+
+NYC TLC Trip Record Data
+
+https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
